@@ -21,6 +21,7 @@ final class QuotaStore: ObservableObject {
     @Published private(set) var interval: Int
     @Published private(set) var codexEnabled: Bool
     @Published private(set) var codexExecutable: URL?
+    @Published private(set) var keyPrefix: String
 
     private let defaults: UserDefaults
     private let client = GLMClient()
@@ -37,6 +38,9 @@ final class QuotaStore: ObservableObject {
         interval = Self.refreshOptions.contains(savedInterval) ? savedInterval : 10
         codexEnabled = defaults.bool(forKey: "codexEnabled")
         codexExecutable = defaults.string(forKey: "codexExecutable").map { URL(fileURLWithPath: $0) }
+        let savedPrefix = defaults.string(forKey: "keyPrefix")?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        keyPrefix = savedPrefix.flatMap { $0.isEmpty ? nil : $0 } ?? GLMAccount.defaultKeyPrefix
         aliases = defaults.dictionary(forKey: "accountAliases") as? [String: String] ?? [:]
         if let cached = defaults.data(forKey: "quotaCache"),
            let saved = try? JSONDecoder().decode([QuotaRow].self, from: cached) {
@@ -90,11 +94,19 @@ final class QuotaStore: ObservableObject {
         if codexEnabled { restartRefresh() }
     }
 
+    func setKeyPrefix(_ value: String) {
+        let prefix = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !prefix.isEmpty, prefix != keyPrefix else { return }
+        keyPrefix = prefix
+        defaults.set(prefix, forKey: "keyPrefix")
+        restartRefresh()
+    }
+
     func setAlias(_ alias: String, for id: String) {
         let name = alias.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let index = rows.firstIndex(where: { $0.id == id }), id.hasPrefix(GLMAccount.keyPrefix) else { return }
+        guard let index = rows.firstIndex(where: { $0.id == id }), id != Self.codexID else { return }
         aliases[id] = name.isEmpty ? nil : name
-        rows[index].name = aliases[id] ?? GLMAccount(id: id, key: nil).name
+        rows[index].name = aliases[id] ?? GLMAccount(id: id, key: nil).name(prefix: keyPrefix)
         defaults.set(aliases, forKey: "accountAliases")
         persist()
     }
@@ -137,14 +149,15 @@ final class QuotaStore: ObservableObject {
         let currentSite = site
         let cli = codexExecutable
         let trackCodex = codexEnabled
+        let prefix = keyPrefix
         let previous = Dictionary(uniqueKeysWithValues: rows.map { ($0.id, $0) })
         var accounts: [GLMAccount] = []
         do {
-            accounts = try await Task.detached(priority: .utility) { try GLMAccount.read(from: file) }.value
+            accounts = try await Task.detached(priority: .utility) { try GLMAccount.read(from: file, keyPrefix: prefix) }.value
             guard !Task.isCancelled, generation == current else { return }
             sourceIssue = nil
             rows = accounts.map {
-                QuotaRow(id: $0.id, name: aliases[$0.id] ?? $0.name, snapshot: previous[$0.id]?.snapshot, issue: nil)
+                QuotaRow(id: $0.id, name: aliases[$0.id] ?? $0.name(prefix: prefix), snapshot: previous[$0.id]?.snapshot, issue: nil)
             }
         } catch {
             guard !Task.isCancelled, generation == current else { return }

@@ -22,14 +22,14 @@ struct QuotaSnapshot: Codable, Equatable, Sendable {
 }
 
 enum QuotaError: LocalizedError {
-    case missingFile, invalidFile, noAccounts, invalidKey, credentials, rateLimited
+    case missingFile, invalidFile, noAccounts(prefix: String), invalidKey, credentials, rateLimited
     case unavailable, invalidResponse, noQuota, missingCodex, codexUnavailable
 
     var errorDescription: String? {
         switch self {
         case .missingFile: "找不到 OpenCode 配置"
         case .invalidFile: "无法读取 OpenCode 配置"
-        case .noAccounts: "env 中没有 ZAI_API_KEY 开头的配置项"
+        case .noAccounts(let prefix): "env 中没有 \(prefix) 开头的配置项"
         case .invalidKey: "配置项不是可用的 API Key"
         case .credentials: "鉴权失败，请检查 Key 和站点"
         case .rateLimited: "请求过于频繁，请稍后刷新"
@@ -51,13 +51,13 @@ enum GLMSite: String, Codable, CaseIterable, Identifiable, Sendable {
 }
 
 struct GLMAccount: Identifiable, Sendable {
-    static let keyPrefix = "ZAI_API_KEY"
+    static let defaultKeyPrefix = "ZAI_API_KEY"
 
     let id: String
     let key: String?
 
-    var name: String {
-        let suffix = id.dropFirst(Self.keyPrefix.count).trimmingCharacters(in: CharacterSet(charactersIn: "_-"))
+    func name(prefix: String) -> String {
+        let suffix = id.dropFirst(prefix.count).trimmingCharacters(in: CharacterSet(charactersIn: "_-"))
         return suffix.isEmpty ? "GLM 默认账号" : "GLM · \(suffix)"
     }
 
@@ -69,7 +69,7 @@ struct GLMAccount: Identifiable, Sendable {
         return configRoot.appendingPathComponent("opencode/service.json")
     }
 
-    static func read(from url: URL) throws -> [Self] {
+    static func read(from url: URL, keyPrefix: String = defaultKeyPrefix) throws -> [Self] {
         let data: Data
         do {
             data = try Data(contentsOf: url)
@@ -94,7 +94,7 @@ struct GLMAccount: Identifiable, Sendable {
             }
             return Self(id: id, key: key)
         }
-        guard !accounts.isEmpty else { throw QuotaError.noAccounts }
+        guard !accounts.isEmpty else { throw QuotaError.noAccounts(prefix: keyPrefix) }
         return accounts
     }
 }

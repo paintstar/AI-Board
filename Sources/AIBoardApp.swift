@@ -123,7 +123,7 @@ private struct BoardView: View {
                         ForEach(snapshot.windows, id: \.minutes) { window in
                             QuotaMeter(window: window)
                         }
-                        if row.id.hasPrefix(GLMAccount.keyPrefix) {
+                        if row.id.hasPrefix(store.keyPrefix) {
                             if !snapshot.windows.contains(where: { $0.minutes == 300 }) {
                                 unavailableWindow("5 小时")
                             }
@@ -156,7 +156,7 @@ private struct BoardView: View {
                 .font(.subheadline.weight(.semibold))
                 .lineLimit(1)
             Spacer()
-            if row.id.hasPrefix(GLMAccount.keyPrefix) {
+            if row.id.hasPrefix(store.keyPrefix) {
                 Button {
                     alias = row.name
                     editing = row.id
@@ -188,6 +188,12 @@ private struct BoardView: View {
                 Text(store.source.path).font(.caption).foregroundStyle(.secondary)
                     .textSelection(.enabled)
                 Button("选择文件…", action: chooseSource)
+                TextField("API Key 配置项前缀", text: Binding(
+                    get: { store.keyPrefix },
+                    set: { store.setKeyPrefix($0) }
+                ))
+                .textFieldStyle(.roundedBorder)
+                .help("读取 env 中以该前缀开头的配置项")
             }
             Picker("GLM 站点", selection: Binding(get: { store.site }, set: { store.setSite($0) })) {
                 ForEach(GLMSite.allCases) { Text($0.label).tag($0) }
