@@ -1,0 +1,7 @@
+/dist/
+/tmp/
+/.build/
+/.swiftpm/
+/.vscode/
+/.idea/
+/.DS_Store
